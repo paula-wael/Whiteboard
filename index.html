@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Restart Whiteboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+:root{
+  --bg:#101521;
+  --panel:#192232;
+  --panel2:#202c40;
+  --border:#303d52;
+  --accent:#6c8cff;
+  --text:#f4f6fc;
+  --muted:#98a6bc;
+}
+*{box-sizing:border-box}
+html,body{
+  margin:0;width:100%;height:100%;
+  overflow:hidden;
+  font-family:Arial,Tahoma,sans-serif;
+  background:var(--bg);color:var(--text);
+}
+button{font-family:inherit;cursor:pointer}
+.app{height:100dvh;display:flex;flex-direction:column}
+.header{
+  height:62px;min-height:62px;
+  background:#151d2b;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 14px;gap:8px;z-index:5;
+}
+.brand{font-size:17px;font-weight:bold;white-space:nowrap}
+.brand span{color:#86a0ff}
+.header-actions{display:flex;align-items:center;gap:7px}
+.action{
+  border:1px solid var(--border);
+  background:var(--panel2);color:white;
+  padding:9px 12px;border-radius:10px;
+  font-size:13px;white-space:nowrap;
+}
+.action.primary{background:var(--accent);border-color:var(--accent)}
+.action:active,.tool:active{transform:scale(.96)}
+.layout{
+  flex:1;min-height:0;
+  display:flex;direction:ltr;
+}
+.pages{
+  width:84px;min-width:84px;
+  background:#151d2b;
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;align-items:center;
+  padding:10px 6px;gap:9px;
+  overflow-y:auto;direction:rtl;
+}
+.side-title{font-size:11px;color:var(--muted);margin:3px 0}
+.page-item{
+  width:65px;min-height:76px;
+  border:1px solid var(--border);
+  background:var(--panel);
+  border-radius:9px;padding:5px;
+  color:white;font-size:12px;
+}
+.page-item.active{border:2px solid var(--accent);background:#253351}
+.page-preview{
+  height:48px;background:white;border-radius:3px;
+  margin-bottom:5px;position:relative;overflow:hidden;
+}
+.page-preview span{
+  position:absolute;bottom:4px;right:4px;
+  color:#7b8495;font-size:9px;
+}
+.add-page{
+  width:60px;height:35px;border-radius:9px;
+  background:var(--panel2);border:1px dashed #67748b;
+  color:white;font-size:20px;
+}
+.stage{
+  flex:1;min-width:0;min-height:0;
+  display:flex;align-items:center;justify-content:center;
+  overflow:auto;position:relative;
+  padding:16px;
+  background:#0d1420;
+  direction:ltr;
+  touch-action:pan-x pan-y;
+}
+.board-shell{
+  position:relative;
+  width:min(100%,820px);
+  aspect-ratio:794/1123;
+  flex-shrink:0;
+  background:white;
+  box-shadow:0 8px 35px #0008;
+  transform-origin:center center;
+  overflow:hidden;
+}
+.board-shell canvas{
+  position:absolute;inset:0;
+  width:100%;height:100%;
+}
+#inkCanvas{
+  touch-action:none;
+  cursor:crosshair;
+}
+.zoom-controls{
+  position:absolute;bottom:12px;left:12px;
+  display:flex;gap:5px;z-index:4;
+  direction:ltr;
+}
+.zoom-controls button{
+  width:38px;height:36px;
+  color:white;background:#202c40eF;
+  border:1px solid #45536c;border-radius:9px;
+  font-size:19px;
+}
+.tools{
+  width:78px;min-width:78px;
+  background:#151d2b;
+  border-left:1px solid var(--border);
+  display:flex;flex-direction:column;
+  align-items:center;gap:9px;
+  padding:10px 7px;overflow-y:auto;
+}
+.tool{
+  width:58px;height:54px;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:var(--panel);
+  color:white;font-size:22px;
+  display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:2px;
+}
+.tool small{font-size:9px;color:var(--muted)}
+.tool.active{background:#30436c;border:2px solid #84a0ff}
+.divider{height:1px;width:90%;background:var(--border);margin:3px}
+.properties{
+  position:absolute;top:12px;left:50%;
+  transform:translateX(-50%);
+  z-index:4;
+  background:#192232ed;
+  border:1px solid #3b4960;
+  border-radius:13px;
+  padding:9px 12px;
+  display:flex;align-items:center;gap:11px;
+  max-width:calc(100% - 20px);
+  flex-wrap:wrap;justify-content:center;
+}
+.color{
+  width:24px;height:24px;border-radius:50%;
+  border:2px solid #ffffff55;
+  padding:0;
+}
+.color.selected{outline:2px solid white;outline-offset:2px}
+input[type=range]{width:85px;accent-color:#8ca4ff}
+.property-label{font-size:11px;color:#c8d2e5}
+.status{
+  position:absolute;bottom:12px;right:12px;
+  color:#dce5f8;background:#192232e8;
+  border:1px solid #45536c;border-radius:8px;
+  padding:7px 10px;font-size:11px;z-index:4;
+}
+#pdfInput{display:none}
+@media(max-width:650px){
+  .header{height:55px;min-height:55px;padding:0 7px}
+  .brand{font-size:14px}
+  .action{padding:8px 8px;font-size:11px}
+  .pages{width:60px;min-width:60px;padding:8px 3px}
+  .page-item{width:51px;min-height:63px;font-size:10px}
+  .page-preview{height:37px}
+  .add-page{width:48px}
+  .tools{width:61px;min-width:61px;padding:8px 4px;gap:7px}
+  .tool{width:49px;height:47px;font-size:19px}
+  .tool small{font-size:8px}
+  .stage{padding:8px}
+  .properties{top:6px;padding:7px;gap:8px}
+  .color{width:21px;height:21px}
+  input[type=range]{width:65px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="header">
+    <div class="brand">RESTART <span>WHITEBOARD</span></div>
+    <div class="header-actions">
+      <button class="action" id="undoBtn">↶</button>
+      <button class="action" id="redoBtn">↷</button>
+      <button class="action" id="importBtn">📂 PDF</button>
+      <button class="action primary" id="saveBtn">حفظ الصورة</button>
+      <input type="file" id="pdfInput" accept="application/pdf">
+    </div>
+  </header>
+
+  <main class="layout">
+
+    <aside class="pages">
+      <div class="side-title">الصفحات</div>
+      <div id="pageList"></div>
+      <button class="add-page" id="addPage">＋</button>
+    </aside>
+
+    <section class="stage" id="stage">
+
+      <div class="board-shell" id="board">
+        <canvas id="pdfCanvas"></canvas>
+        <canvas id="inkCanvas"></canvas>
+      </div>
+
+      <div class="properties">
+        <span class="property-label">اللون</span>
+        <button class="color selected" style="background:#161616" data-color="#161616"></button>
+        <button class="color" style="background:#e53935" data-color="#e53935"></button>
+        <button class="color" style="background:#1976d2" data-color="#1976d2"></button>
+        <button class="color" style="background:#00897b" data-color="#00897b"></button>
+        <button class="color" style="background:#8e24aa" data-color="#8e24aa"></button>
+        <button class="color" style="background:#f5a623" data-color="#f5a623"></button>
+        <button class="color" style="background:#ffffff;border-color:#777" data-color="#ffffff"></button>
+        <span class="property-label">الحجم</span>
+        <input type="range" id="sizeRange" min="1" max="35" value="3">
+        <span id="sizeValue" class="property-label">3</span>
+        <span class="property-label">الشفافية</span>
+        <input type="range" id="opacityRange" min="10" max="100" value="100">
+      </div>
+
+      <div class="zoom-controls">
+        <button id="zoomOut">−</button>
+        <button id="zoomReset">100%</button>
+        <button id="zoomIn">＋</button>
+      </div>
+
+      <div class="status" id="status">جاهز للكتابة</div>
+    </section>
+
+    <aside class="tools">
+      <button class="tool active" data-tool="pen">✏️<small>القلم</small></button>
+      <button class="tool" data-tool="marker">🖍️<small>ماركر</small></button>
+      <button class="tool" data-tool="eraser">▱<small>الممحاة</small></button>
+      <div class="divider"></div>
+      <button class="tool" id="clearBtn">🗑️<small>مسح الكل</small></button>
+      <button class="tool" id="handBtn">✋<small>تحريك</small></button>
+    </aside>
+
+  </main>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+"https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const LOGICAL_WIDTH = 794;
+const BLANK_HEIGHT = 1123;
+
+const board = document.getElementById("board");
+const pdfCanvas = document.getElementById("pdfCanvas");
+const inkCanvas = document.getElementById("inkCanvas");
+const inkCtx = inkCanvas.getContext("2d", {willReadFrequently:false});
+const pdfCtx = pdfCanvas.getContext("2d");
+const statusBox = document.getElementById("status");
+
+let pages = [{
+  width:LOGICAL_WIDTH,
+  height:BLANK_HEIGHT,
+  pdfPage:null,
+  strokes:[],
+  redo:[]
+}];
+
+let currentPage = 0;
+let currentTool = "pen";
+let currentColor = "#161616";
+let currentSize = 3;
+let currentOpacity = 100;
+let zoom = 1;
+let pdfDocument = null;
+
+let pointers = new Map();
+let activeStrokes = new Map();
+
+function activePage(){
+  return pages[currentPage];
+}
+
+function say(message){
+  statusBox.textContent = message;
+}
+
+function setBoardSize(page){
+  board.style.aspectRatio = `${page.width}/${page.height}`;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(page.width*dpr);
+  const h = Math.round(page.height*dpr);
+
+  inkCanvas.width = w;
+  inkCanvas.height = h;
+  pdfCanvas.width = w;
+  pdfCanvas.height = h;
+
+  inkCtx.setTransform(dpr,0,0,dpr,0,0);
+  inkCtx.lineCap = "round";
+  inkCtx.lineJoin = "round";
+
+  pdfCanvas.style.width = "100%";
+  pdfCanvas.style.height = "100%";
+  inkCanvas.style.width = "100%";
+  inkCanvas.style.height = "100%";
+}
+
+function drawStroke(stroke){
+  if(!stroke.points.length) return;
+
+  inkCtx.save();
+
+  if(stroke.tool === "erase"){
+    inkCtx.globalCompositeOperation = "destination-out";
+    inkCtx.globalAlpha = 1;
+  }else{
+    inkCtx.globalCompositeOperation = "source-over";
+    inkCtx.globalAlpha = stroke.opacity;
+  }
+
+  inkCtx.strokeStyle = stroke.color;
+  inkCtx.fillStyle = stroke.color;
+  inkCtx.lineWidth = stroke.size;
+  inkCtx.lineCap = "round";
+  inkCtx.lineJoin = "round";
+
+  const pts = stroke.points;
+
+  if(pts.length === 1){
+    inkCtx.beginPath();
+    inkCtx.arc(pts[0].x,pts[0].y,stroke.size/2,0,Math.PI*2);
+    inkCtx.fill();
+  }else{
+    inkCtx.beginPath();
+    inkCtx.moveTo(pts[0].x,pts[0].y);
+    for(let i=1;i<pts.length;i++){
+      inkCtx.lineTo(pts[i].x,pts[i].y);
+    }
+    inkCtx.stroke();
+  }
+
+  inkCtx.restore();
+}
+
+function redraw(){
+  inkCtx.clearRect(0,0,activePage().width,activePage().height);
+  for(const stroke of activePage().strokes){
+    drawStroke(stroke);
+  }
+}
+
+function pointFromEvent(e){
+  const rect = inkCanvas.getBoundingClientRect();
+  return {
+    x:(e.clientX-rect.left)*activePage().width/rect.width,
+    y:(e.clientY-rect.top)*activePage().height/rect.height
+  };
+}
+
+function makeStroke(tool, point){
+  let size = currentSize;
+  if(tool === "marker") size = Math.max(size*3,12);
+  if(tool === "erase") size = Math.max(size*5,25);
+
+  return {
+    tool,
+    color:currentColor,
+    size,
+    opacity:tool === "marker" ? currentOpacity/100*0.28 : currentOpacity/100,
+    points:[point]
+  };
+}
+
+function startStroke(id, tool, point){
+  const stroke = makeStroke(tool,point);
+  activePage().strokes.push(stroke);
+  activeStrokes.set(id,stroke);
+  drawStroke(stroke);
+}
+
+function addPoint(id, point){
+  const stroke = activeStrokes.get(id);
+  if(!stroke) return;
+
+  const old = stroke.points[stroke.points.length-1];
+  stroke.points.push(point);
+
+  inkCtx.save();
+
+  if(stroke.tool === "erase"){
+    inkCtx.globalCompositeOperation = "destination-out";
+    inkCtx.globalAlpha = 1;
+  }else{
+    inkCtx.globalCompositeOperation = "source-over";
+    inkCtx.globalAlpha = stroke.opacity;
+  }
+
+  inkCtx.strokeStyle = stroke.color;
+  inkCtx.lineWidth = stroke.size;
+  inkCtx.lineCap = "round";
+  inkCtx.lineJoin = "round";
+
+  inkCtx.beginPath();
+  inkCtx.moveTo(old.x,old.y);
+  inkCtx.lineTo(point.x,point.y);
+  inkCtx.stroke();
+  inkCtx.restore();
+}
+
+function finishStroke(id){
+  activeStrokes.delete(id);
+}
+
+function eraseMode(){
+  return [...pointers.values()].filter(p=>p.type==="touch").length >= 2;
+}
+
+inkCanvas.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  inkCanvas.setPointerCapture(e.pointerId);
+
+  pointers.set(e.pointerId,{
+    type:e.pointerType,
+    point:pointFromEvent(e)
+  });
+
+  if(eraseMode()){
+    for(const [id,p] of pointers){
+      if(p.type==="touch" && !activeStrokes.has(id)){
+        startStroke(id,"erase",p.point);
+      }
+    }
+    say("المسح بإصبعين مفعل");
+    return;
+  }
+
+  if(e.pointerType==="touch" && activeStrokes.size){
+    return;
+  }
+
+  const tool = currentTool;
+  startStroke(e.pointerId,tool,pointFromEvent(e));
+  say(tool==="pen"?"القلم جاهز":tool==="marker"?"الماركر جاهز":"الممحاة جاهزة");
+});
+
+inkCanvas.addEventListener("pointermove",e=>{
+  if(!pointers.has(e.pointerId)) return;
+  e.preventDefault();
+
+  const point = pointFromEvent(e);
+  pointers.set(e.pointerId,{type:e.pointerType,point});
+
+  if(eraseMode()){
+    for(const [id,p] of pointers){
+      if(p.type==="touch"){
+        if(!activeStrokes.has(id)){
+          startStroke(id,"erase",p.point);
+        }else{
+          addPoint(id,p.point);
+        }
+      }
+    }
+    return;
+  }
+
+  if(activeStrokes.has(e.pointerId)){
+    addPoint(e.pointerId,point);
+  }
+});
+
+function releasePointer(e){
+  pointers.delete(e.pointerId);
+  finishStroke(e.pointerId);
+
+  if(!eraseMode()){
+    for(const id of [...activeStrokes.keys()]){
+      finishStroke(id);
+    }
+  }
+
+  if(activeStrokes.size===0){
+    say("جاهز للكتابة");
+  }
+}
+
+inkCanvas.addEventListener("pointerup",releasePointer);
+inkCanvas.addEventListener("pointercancel",releasePointer);
+inkCanvas.addEventListener("lostpointercapture",releasePointer);
+
+function selectTool(tool){
+  currentTool = tool;
+  document.querySelectorAll("[data-tool]").forEach(btn=>{
+    btn.classList.toggle("active",btn.dataset.tool===tool);
+  });
+  say(tool==="pen"?"تم اختيار القلم":
+       tool==="marker"?"تم اختيار الماركر":"تم اختيار الممحاة");
+}
+
+document.querySelectorAll("[data-tool]").forEach(btn=>{
+  btn.addEventListener("click",()=>selectTool(btn.dataset.tool));
+});
+
+document.querySelectorAll(".color").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    currentColor = btn.dataset.color;
+    document.querySelectorAll(".color").forEach(c=>c.classList.remove("selected"));
+    btn.classList.add("selected");
+  });
+});
+
+document.getElementById("sizeRange").addEventListener("input",e=>{
+  currentSize = Number(e.target.value);
+  document.getElementById("sizeValue").textContent = currentSize;
+});
+
+document.getElementById("opacityRange").addEventListener("input",e=>{
+  currentOpacity = Number(e.target.value);
+});
+
+document.getElementById("undoBtn").addEventListener("click",()=>{
+  const page=activePage();
+  if(!page.strokes.length)return;
+  page.redo.push(page.strokes.pop());
+  redraw();
+});
+
+document.getElementById("redoBtn").addEventListener("click",()=>{
+  const page=activePage();
+  if(!page.redo.length)return;
+  page.strokes.push(page.redo.pop());
+  redraw();
+});
+
+document.getElementById("clearBtn").addEventListener("click",()=>{
+  if(!confirm("هل تريد مسح كل الكتابة من الصفحة الحالية؟"))return;
+  activePage().strokes=[];
+  activePage().redo=[];
+  redraw();
+  say("تم مسح الصفحة");
+});
+
+document.getElementById("addPage").addEventListener("click",async()=>{
+  pages.push({
+    width:LOGICAL_WIDTH,
+    height:BLANK_HEIGHT,
+    pdfPage:null,
+    strokes:[],
+    redo:[]
+  });
+  currentPage=pages.length-1;
+  await showPage();
+});
+
+async function showPage(){
+  const page=activePage();
+  setBoardSize(page);
+
+  pdfCtx.clearRect(0,0,pdfCanvas.width,pdfCanvas.height);
+
+  if(page.pdfPage){
+    const base=page.pdfPage.getViewport({scale:1});
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    const scale=(page.width*dpr)/base.width;
+    const viewport=page.pdfPage.getViewport({scale});
+
+    pdfCanvas.width=Math.ceil(viewport.width);
+    pdfCanvas.height=Math.ceil(viewport.height);
+
+    await page.pdfPage.render({
+      canvasContext:pdfCtx,
+      viewport
+    }).promise;
+  }
+
+  inkCtx.setTransform(
+    Math.min(window.devicePixelRatio||1,2),0,0,
+    Math.min(window.devicePixelRatio||1,2),0,0
+  );
+
+  redraw();
+  renderPageList();
+}
+
+function renderPageList(){
+  const list=document.getElementById("pageList");
+  list.innerHTML="";
+
+  pages.forEach((page,index)=>{
+    const button=document.createElement("button");
+    button.className="page-item"+(index===currentPage?" active":"");
+    button.innerHTML=`
+      <div class="page-preview"><span>${index+1}</span></div>
+      صفحة ${index+1}
+    `;
+    button.addEventListener("click",async()=>{
+      currentPage=index;
+      await showPage();
+    });
+    list.appendChild(button);
+  });
+}
+
+document.getElementById("importBtn").addEventListener("click",()=>{
+  document.getElementById("pdfInput").click();
+});
+
+document.getElementById("pdfInput").addEventListener("change",async e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+
+  try{
+    if(!file.type.includes("pdf")){
+      alert("من فضلك اختار ملف PDF");
+      return;
+    }
+
+    say("جاري تحميل الملف...");
+    const data=await file.arrayBuffer();
+    pdfDocument=await pdfjsLib.getDocument({data}).promise;
+
+    pages=[];
+
+    for(let i=1;i<=pdfDocument.numPages;i++){
+      const pdfPage=await pdfDocument.getPage(i);
+      const viewport=pdfPage.getViewport({scale:1});
+
+      pages.push({
+        width:LOGICAL_WIDTH,
+        height:LOGICAL_WIDTH*viewport.height/viewport.width,
+        pdfPage,
+        strokes:[],
+        redo:[]
+      });
+    }
+
+    currentPage=0;
+    await showPage();
+    say("تم تحميل ملف PDF بنجاح");
+  }catch(error){
+    console.error(error);
+    alert("تعذر فتح الملف. تأكد أن الملف PDF سليم وأن الإنترنت متصل.");
+    say("تعذر تحميل الملف");
+  }
+
+  e.target.value="";
+});
+
+document.getElementById("saveBtn").addEventListener("click",()=>{
+  const page=activePage();
+  const output=document.createElement("canvas");
+  output.width=pdfCanvas.width;
+  output.height=pdfCanvas.height;
+
+  const ctx=output.getContext("2d");
+  ctx.fillStyle="white";
+  ctx.fillRect(0,0,output.width,output.height);
+  ctx.drawImage(pdfCanvas,0,0,output.width,output.height);
+  ctx.drawImage(inkCanvas,0,0,output.width,output.height);
+
+  const link=document.createElement("a");
+  link.download=`Restart-Page-${currentPage+1}.png`;
+  link.href=output.toDataURL("image/png");
+  link.click();
+  say("تم حفظ صورة الصفحة");
+});
+
+function applyZoom(){
+  board.style.transform=`scale(${zoom})`;
+  document.getElementById("zoomReset").textContent=Math.round(zoom*100)+"%";
+}
+
+document.getElementById("zoomIn").addEventListener("click",()=>{
+  zoom=Math.min(zoom+0.1,2);
+  applyZoom();
+});
+
+document.getElementById("zoomOut").addEventListener("click",()=>{
+  zoom=Math.max(zoom-0.1,0.5);
+  applyZoom();
+});
+
+document.getElementById("zoomReset").addEventListener("click",()=>{
+  zoom=1;
+  applyZoom();
+});
+
+document.getElementById("handBtn").addEventListener("click",()=>{
+  say("للتكبير والتصغير استخدم أزرار التكبير أسفل الصفحة");
+});
+
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){
+    e.preventDefault();
+    document.getElementById("undoBtn").click();
+  }
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="y"){
+    e.preventDefault();
+    document.getElementById("redoBtn").click();
+  }
+});
+
+showPage();
+renderPageList();
+</script>
+</body>
+</html>
